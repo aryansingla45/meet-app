@@ -1,0 +1,24 @@
+{
+  "name": "meet-app",
+  "private": true,
+  "version": "0.1.0",
+  "description": "AI-powered calendar assistant",
+  "scripts": {
+    "dev": "pnpm -r --parallel --filter @meet/web run dev",
+    "dev:api": "node scripts/dev-api.mjs",
+    "dev:web": "pnpm --filter @meet/web dev",
+    "dev:mobile": "pnpm --filter @meet/mobile dev",
+    "dev:worker": "node scripts/dev-worker.mjs",
+    "build": "pnpm --filter @meet/web run build",
+    "db:migrate": "node scripts/db-migrate.mjs",
+    "db:seed": "node scripts/db-seed.mjs",
+    "setup": "node scripts/setup.mjs",
+    "test": "node scripts/test-api.mjs",
+    "lint": "pnpm -r run lint --if-present",
+    "typecheck": "pnpm -r run typecheck --if-present"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "packageManager": "pnpm@9.15.0"
+}

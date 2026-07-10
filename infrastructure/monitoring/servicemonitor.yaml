@@ -1,0 +1,14 @@
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: meet-api
+  labels:
+    release: prometheus
+spec:
+  selector:
+    matchLabels:
+      app: meet-api
+  endpoints:
+    - port: http
+      path: /api/v1/metrics
+      interval: 30s

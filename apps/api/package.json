@@ -1,0 +1,9 @@
+{
+  "name": "@meet/api-express-deprecated",
+  "version": "0.1.0",
+  "private": true,
+  "description": "DEPRECATED — use backend/ FastAPI. Kept only as reference while the folder is locked by a running process.",
+  "scripts": {
+    "dev": "node -e \"console.error('Deprecated. Use: pnpm dev:api'); process.exit(1)\""
+  }
+}

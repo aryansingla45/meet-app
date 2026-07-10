@@ -1,0 +1,1 @@
+"""Meet FastAPI application package."""

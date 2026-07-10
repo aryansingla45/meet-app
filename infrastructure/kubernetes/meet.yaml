@@ -1,0 +1,144 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: meet-api
+  labels:
+    app: meet-api
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: meet-api
+  template:
+    metadata:
+      labels:
+        app: meet-api
+    spec:
+      containers:
+        - name: api
+          image: meet/api:latest
+          ports:
+            - containerPort: 3001
+          env:
+            - name: NODE_ENV
+              value: production
+            - name: RUN_WORKERS
+              value: "false"
+            - name: API_PORT
+              value: "3001"
+            - name: DATABASE_URL
+              valueFrom:
+                secretKeyRef:
+                  name: meet-secrets
+                  key: database-url
+            - name: REDIS_URL
+              valueFrom:
+                secretKeyRef:
+                  name: meet-secrets
+                  key: redis-url
+            - name: JWT_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: meet-secrets
+                  key: jwt-secret
+          readinessProbe:
+            httpGet:
+              path: /api/v1/health/ready
+              port: 3001
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /api/v1/health
+              port: 3001
+            initialDelaySeconds: 15
+            periodSeconds: 20
+          resources:
+            requests:
+              cpu: 100m
+              memory: 256Mi
+            limits:
+              cpu: "1"
+              memory: 512Mi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: meet-api
+spec:
+  selector:
+    app: meet-api
+  ports:
+    - port: 80
+      targetPort: 3001
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: meet-worker
+  labels:
+    app: meet-worker
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: meet-worker
+  template:
+    metadata:
+      labels:
+        app: meet-worker
+    spec:
+      containers:
+        - name: worker
+          image: meet/api:latest
+          command: ["arq", "app.workers.sync.WorkerSettings"]
+          env:
+            - name: NODE_ENV
+              value: production
+            - name: DATABASE_URL
+              valueFrom:
+                secretKeyRef:
+                  name: meet-secrets
+                  key: database-url
+            - name: REDIS_URL
+              valueFrom:
+                secretKeyRef:
+                  name: meet-secrets
+                  key: redis-url
+          resources:
+            requests:
+              cpu: 50m
+              memory: 256Mi
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: meet-web
+  labels:
+    app: meet-web
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: meet-web
+  template:
+    metadata:
+      labels:
+        app: meet-web
+    spec:
+      containers:
+        - name: web
+          image: meet/web:latest
+          ports:
+            - containerPort: 80
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: meet-web
+spec:
+  selector:
+    app: meet-web
+  ports:
+    - port: 80
+      targetPort: 80

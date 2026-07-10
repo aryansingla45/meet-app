@@ -1,0 +1,32 @@
+{
+  "expo": {
+    "name": "Meet",
+    "slug": "meet-calendar",
+    "version": "0.1.0",
+    "orientation": "portrait",
+    "scheme": "meet",
+    "userInterfaceStyle": "light",
+    "newArchEnabled": true,
+    "splash": {
+      "resizeMode": "contain",
+      "backgroundColor": "#f3f6f4"
+    },
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "app.meet.calendar"
+    },
+    "android": {
+      "adaptiveIcon": {
+        "backgroundColor": "#f3f6f4"
+      },
+      "package": "app.meet.calendar"
+    },
+    "plugins": ["expo-router", "expo-secure-store"],
+    "experiments": {
+      "typedRoutes": true
+    },
+    "extra": {
+      "apiUrl": "http://localhost:3001"
+    }
+  }
+}
