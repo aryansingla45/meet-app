@@ -35,7 +35,7 @@ export async function api<T>(path: string, options: ApiOptions = {}): Promise<T>
   if (!res.ok) {
     throw new ApiClientError(
       res.status,
-      data.error ?? "error",
+      data.error ?? data.code ?? "error",
       data.message ?? res.statusText,
       data.details,
     );

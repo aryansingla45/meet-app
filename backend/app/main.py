@@ -8,6 +8,8 @@ from app.api.v1.endpoints.health import bump_request_count
 from app.api.v1.router import api_router
 from app.core.config import settings
 from app.core.errors import AppError, app_error_handler, http_exception_handler
+from app.core.idempotency import IdempotencyMiddleware
+from app.core.rate_limit import RateLimitMiddleware
 from app.services.redis_client import close_redis
 from fastapi import HTTPException
 
@@ -42,6 +44,8 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+app.add_middleware(IdempotencyMiddleware)
+app.add_middleware(RateLimitMiddleware)
 
 
 @app.middleware("http")

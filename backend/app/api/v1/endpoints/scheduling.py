@@ -3,6 +3,7 @@ from datetime import datetime
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Query
+from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -13,11 +14,18 @@ from app.db.models import MeetingRequest, MeetingRequestStatus, User
 from app.db.session import get_db
 from app.services.conflicts import find_conflicts_for_user
 from app.services.events import create_event
+from app.services.freebusy import freebusy_for_emails
 from app.services.nlu import parse_scheduling_request
 from app.services.propose import propose_times
 from app.services.serializers import serialize_event, serialize_meeting_request
 
 router = APIRouter(prefix="/scheduling", tags=["scheduling"])
+
+
+class FreeBusyBody(BaseModel):
+    emails: list[str] = []
+    start: datetime
+    end: datetime
 
 
 @router.post("/parse-request")
@@ -98,6 +106,22 @@ async def availability(
         "to": to.isoformat(),
         "busy": events,
     }
+
+
+@router.post("/freebusy")
+async def freebusy(
+    body: FreeBusyBody,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Multi-attendee free/busy for Meet users (+ empty stubs for external emails)."""
+    return await freebusy_for_emails(
+        db,
+        organizer_id=user.id,
+        emails=body.emails,
+        start=body.start,
+        end=body.end,
+    )
 
 
 @router.post("/confirm")

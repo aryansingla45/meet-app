@@ -18,8 +18,8 @@ You have a **usable AI scheduling product** (web + mobile + FastAPI) for demos a
 | Backend | 9+ microservices, API gateway | **Single FastAPI app** (`backend/`) |
 | Data | Postgres + Redis Cluster + Kafka + Elasticsearch + Pinecone | **Postgres + Redis** (single instances via Docker Compose) |
 | Queue | Apache Kafka | **Redis + arq** (calendar sync jobs) |
-| Auth | Auth0 / OIDC / MFA / SSO | **Custom JWT** (cookies + Bearer), Google/Microsoft OAuth |
-| Vector / RAG | Pinecone | **In-app embeddings** (OpenAI or local hash) stored as JSON in Postgres |
+| Auth | Auth0 / OIDC / MFA / SSO | **Custom JWT** (cookies + Bearer), email/password signup, Google/Microsoft OAuth |
+| Vector / RAG | Pinecone | **pgvector** (+ JSON fallback); OpenAI embeddings or hash-256 |
 | Deploy | K8s multi-region, autoscaling, mesh | **Blueprints only** (K8s/Terraform stubs) + local Docker |
 | Frontend | Full design system, a11y, mobile-first polish | **React web** + **Expo mobile** (functional, not enterprise-polished) |
 
@@ -40,11 +40,14 @@ You have a **usable AI scheduling product** (web + mobile + FastAPI) for demos a
 | Weekly insights | Done | Meeting vs focus hours, simple recommendations |
 | Meeting request history | Done | Stored + analytics list |
 | Notifications | Done | List/read + SSE stream over Redis pub/sub |
-| Voice (web) | Done | Browser STT or Whisper; TTS browser or ElevenLabs |
-| Meeting notes + RAG lite | Done | Notes CRUD, chunk/embed, ask over notes |
+| Voice (web) | Done | Browser STT, Whisper, **WS stream + VAD**, TTS; schedule or ask-notes |
+| Meeting notes + RAG | Done | Generate/index, **pgvector**/JSON, citations, import files, session ask |
 | Slack bot | Done | `/schedule`, `/my-schedule`, `/focus-mode` (+ local dev command) |
-| Web dashboard | Done | Calendar, Schedule, Voice, Notes, Insights, Settings, Alerts |
+| Meeting bots (W1 / W1.1) | Done | Bot Manager + simulated/Recall joiner; Gmail notes email; speaker chunks |
+| Calendar push webhooks | Done | Google `events.watch` + Outlook Graph subscriptions (needs public `API_URL`) |
+| Web dashboard | Done | Calendar, Schedule, Voice, Notes, Bots, Insights, Settings, Alerts |
 | Mobile app | Done (MVP) | Expo: demo auth, calendar list, NL schedule |
+| Email/password auth | Done | `POST /auth/register` + `/auth/login`; login UI signup form |
 | Dev login | Done | `demo@meet.app` when not in production |
 
 ### Engineering / ops (MVP level)
@@ -71,7 +74,9 @@ You have a **usable AI scheduling product** (web + mobile + FastAPI) for demos a
 - Idempotency + rate limits parity across all mutating routes (partially designed earlier)
 - Real multi-calendar attendee free/busy (cross-user / external calendars)
 - Recurring events with exceptions
-- Email / SMS / push notifications (only in-app + Slack today)
+- Email / SMS / push: **Gmail post-meeting email** built; SMS/SendGrid out of scope; push still open
+- CalDAV: **won’t do** (Google + Outlook only)
+
 - Accessibility (WCAG), polished mobile UX, App Store / Play release pipeline
 - Backup, migrations runbook, staging environment
 
@@ -84,7 +89,7 @@ You have a **usable AI scheduling product** (web + mobile + FastAPI) for demos a
 | Event bus | Kafka | Not present |
 | Cache | Redis Cluster | Single Redis |
 | Search | Elasticsearch | Not present |
-| Vectors | Pinecone | JSON embeddings in Postgres |
+| Vectors | Pinecone | **pgvector** column + JSON cosine fallback |
 | Auth platform | Auth0 + MFA + SSO | Custom JWT only |
 | Observability | Full APM, tracing, SLOs | Metrics stub only |
 | Multi-region / DR | RTO &lt;5m, RPO &lt;1m | Not implemented |
@@ -92,7 +97,7 @@ You have a **usable AI scheduling product** (web + mobile + FastAPI) for demos a
 
 ### Features from the doc still missing
 
-- CalDAV
+- ~~CalDAV~~ skipped — Google + Outlook cover product needs
 - Microsoft Teams bot
 - Jira / Notion / Confluence / GitHub
 - Meeting recording + multi-speaker diarization
@@ -114,6 +119,8 @@ You have a **usable AI scheduling product** (web + mobile + FastAPI) for demos a
 | Startup beta (thousands) | Possible after hardening, monitoring, and horizontal API/workers |
 | **100,000 concurrent / enterprise SLA** | **No** — needs the deferred platform work above |
 
+**Code upgrades landed (this wave):** rate limits + idempotency, OAuth state/PKCE, MFA TOTP, GDPR export/delete, free/busy + RRULE conflicts, DND/travel/max-day proposer, conversation router, richer Slack, notification prefs, weekly digest, split workers, S3 recording hook.
+
 ---
 
 ## Suggested next milestones
@@ -121,7 +128,7 @@ You have a **usable AI scheduling product** (web + mobile + FastAPI) for demos a
 1. **Stabilize MVP** — E2E tests, fix remaining API edge cases, production `.env` / deploy one region  
 2. **Pilot scale** — managed Postgres, Redis, API + worker replicas, real OAuth keys, basic APM  
 3. **Platform split** — extract sync/speech/bot workers; add Kafka only when queue volume demands it  
-4. **Enterprise features** — CalDAV, Teams, MFA/SSO, compliance, advanced RAG  
+4. **Enterprise features** — Teams, MFA/SSO, compliance, advanced RAG (not CalDAV)
 
 ---
 

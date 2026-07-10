@@ -4,18 +4,17 @@ import time
 from datetime import datetime, timedelta
 
 from fastapi import APIRouter, Depends, Form, Request
+from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
+from app.core.deps import get_current_user
 from app.core.errors import AppError
-from app.db.models import Calendar, Event, User
+from app.db.models import User
 from app.db.session import get_db
 from app.services.auth_service import ensure_dev_user
-from app.services.events import create_event
-from app.services.nlu import parse_scheduling_request
-from app.services.propose import propose_times
-from app.services.serializers import serialize_event
+from app.services.conversation_router import route_message
 
 router = APIRouter(prefix="/slack", tags=["slack"])
 
@@ -47,63 +46,42 @@ async def slack_status():
     return {"configured": settings.slack_configured()}
 
 
-async def _handle_command(db: AsyncSession, user: User, command: str, text: str) -> dict:
-    cmd = command.lstrip("/")
-    if cmd in ("schedule", "meet"):
-        intent = await parse_scheduling_request(text or "schedule a meeting", user.timezone)
-        proposals = await propose_times(
-            db, user.id, duration_minutes=intent.get("durationMinutes") or 30
-        )
-        lines = [f"Parsed: *{intent.get('title') or 'Meeting'}*"]
-        for i, p in enumerate(proposals[:3], 1):
+def _slack_text(result: dict) -> str:
+    action = result.get("action")
+    if action == "schedule":
+        lines = [result.get("message") or "Schedule"]
+        for i, p in enumerate((result.get("proposals") or [])[:3], 1):
             lines.append(f"{i}. `{p.get('startTime')}` → `{p.get('endTime')}`")
-        return {"response_type": "ephemeral", "text": "\n".join(lines)}
+        return "\n".join(lines)
+    if action == "ask_notes":
+        return result.get("answer") or result.get("message") or "No answer"
+    return result.get("message") or "OK"
 
-    if cmd in ("my-schedule", "schedule-today"):
-        start = datetime.utcnow().replace(hour=0, minute=0, second=0, microsecond=0)
-        end = start + timedelta(days=1)
-        result = await db.execute(
-            select(Event)
-            .join(Calendar, Event.calendar_id == Calendar.id)
-            .where(
-                Calendar.user_id == user.id,
-                Event.start_time >= start,
-                Event.start_time < end,
-            )
-            .order_by(Event.start_time.asc())
-        )
-        events = result.scalars().all()
-        if not events:
-            return {"response_type": "ephemeral", "text": "No events today."}
-        lines = ["*Today:*"]
-        for e in events:
-            lines.append(f"• {e.start_time.strftime('%H:%M')} {e.title}")
-        return {"response_type": "ephemeral", "text": "\n".join(lines)}
 
-    if cmd in ("focus-mode", "focus"):
-        start = datetime.utcnow() + timedelta(minutes=5)
-        end = start + timedelta(hours=1)
-        created = await create_event(
-            db,
-            user.id,
-            {
-                "title": text.strip() or "Focus Block",
-                "startTime": start,
-                "endTime": end,
-                "isFocusBlock": True,
-                "createdByAi": True,
-            },
-        )
-        ev = created.get("event", {})
+async def _handle_command(db: AsyncSession, user: User, command: str, text: str) -> dict:
+    cmd = command.lstrip("/").lower()
+    # Map slash commands into unified router text
+    if cmd in ("schedule", "meet"):
+        prompt = text or "schedule a meeting"
+    elif cmd in ("my-schedule", "schedule-today"):
+        prompt = "what's on today"
+    elif cmd in ("focus-mode", "focus"):
+        prompt = text.strip() or "focus time"
+    elif cmd in ("check-availability", "availability", "free"):
+        prompt = text.strip() or "availability today"
+    elif cmd in ("ask", "notes"):
+        prompt = f"ask {text}" if text else "ask what were the key decisions"
+    else:
         return {
             "response_type": "ephemeral",
-            "text": f"Focus block created: *{ev.get('title')}* at `{ev.get('startTime')}`",
+            "text": (
+                "Commands: `/schedule`, `/my-schedule`, `/focus-mode`, "
+                "`/check-availability`, `/ask`"
+            ),
         }
 
-    return {
-        "response_type": "ephemeral",
-        "text": "Commands: `/schedule`, `/my-schedule`, `/focus-mode`",
-    }
+    result = await route_message(db, user, prompt, channel="slack")
+    return {"response_type": "ephemeral", "text": _slack_text(result)}
 
 
 @router.post("/commands")
@@ -113,6 +91,7 @@ async def slack_commands(request: Request, db: AsyncSession = Depends(get_db)):
     form = dict(await request.form())
     command = str(form.get("command") or "")
     text = str(form.get("text") or "")
+    # Prefer mapped Slack user later; for now use demo user in non-prod
     user = await ensure_dev_user(db)
     return await _handle_command(db, user, command, text)
 
@@ -127,3 +106,18 @@ async def slack_dev_command(
         raise AppError(404, "not_found", "Not available")
     user = await ensure_dev_user(db)
     return await _handle_command(db, user, command, text)
+
+
+class RouteBody(BaseModel):
+    text: str
+    channel: str = "api"
+
+
+@router.post("/route")
+async def slack_route_alias(
+    body: RouteBody,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Dev helper — same as POST /conversation/route."""
+    return await route_message(db, user, body.text, channel=body.channel)

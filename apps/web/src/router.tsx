@@ -6,12 +6,15 @@ import {
 } from "@tanstack/react-router";
 import { HomePage } from "./features/home/HomePage";
 import { LoginPage } from "./features/auth/LoginPage";
+import { VerifyEmailPage } from "./features/auth/VerifyEmailPage";
 import { CalendarPage } from "./features/calendar/CalendarPage";
 import { SchedulePage } from "./features/scheduling/SchedulePage";
 import { SettingsPage } from "./features/settings/SettingsPage";
 import { InsightsPage } from "./features/insights/InsightsPage";
 import { VoicePage } from "./features/voice/VoicePage";
 import { NotesPage } from "./features/notes/NotesPage";
+import { BotsPage } from "./features/bots/BotsPage";
+import { CoachPage } from "./features/coach/CoachPage";
 import { AppShell } from "./components/AppShell";
 import { AuthProvider } from "./features/auth/AuthProvider";
 
@@ -41,6 +44,16 @@ const loginRoute = createRoute({
   component: LoginPage,
 });
 
+const verifyEmailRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/verify-email",
+  component: VerifyEmailPage,
+  validateSearch: (search: Record<string, unknown>) => ({
+    verified: typeof search.verified === "string" ? search.verified : undefined,
+    email: typeof search.email === "string" ? search.email : undefined,
+  }),
+});
+
 const calendarRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/calendar",
@@ -65,6 +78,18 @@ const notesRoute = createRoute({
   component: NotesPage,
 });
 
+const botsRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/bots",
+  component: BotsPage,
+});
+
+const coachRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/coach",
+  component: CoachPage,
+});
+
 const settingsRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/settings",
@@ -80,10 +105,13 @@ const insightsRoute = createRoute({
 const routeTree = rootRoute.addChildren([
   indexRoute,
   loginRoute,
+  verifyEmailRoute,
   calendarRoute,
   scheduleRoute,
   voiceRoute,
   notesRoute,
+  botsRoute,
+  coachRoute,
   insightsRoute,
   settingsRoute,
 ]);

@@ -28,7 +28,19 @@ async def create_notification(
     body: str | None = None,
     payload: dict[str, Any] | None = None,
     publish: bool = True,
-) -> dict[str, Any]:
+) -> dict[str, Any] | None:
+    # Respect per-user notification preferences
+    from app.db.models import User
+
+    user = (
+        await db.execute(select(User).where(User.id == user_id))
+    ).scalar_one_or_none()
+    notif_prefs = ((user.preferences_json or {}).get("notifications") if user else None) or {}
+    if notif_prefs.get("inApp") is False:
+        return None
+    if type.startswith("bot.") and notif_prefs.get("botDone") is False and type != "bot.failed":
+        return None
+
     notification = Notification(
         user_id=user_id,
         type=type,
@@ -41,7 +53,10 @@ async def create_notification(
     await db.refresh(notification)
     serialized = serialize_notification(notification)
     if publish:
-        await publish_notification(serialized)
+        try:
+            await publish_notification(serialized)
+        except Exception:  # noqa: BLE001
+            pass
     return serialized
 
 

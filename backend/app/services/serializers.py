@@ -33,6 +33,7 @@ def serialize_user(user: User) -> dict[str, Any]:
         "orgId": _id(user.org_id),
         "googleId": user.google_id,
         "avatarUrl": user.avatar_url,
+        "emailVerified": is_email_verified(user),
         "createdAt": _iso(user.created_at),
         "updatedAt": _iso(user.updated_at),
     }
@@ -48,6 +49,10 @@ def serialize_calendar(calendar: Calendar) -> dict[str, Any]:
         "lastSyncedAt": _iso(calendar.last_synced_at),
         "isPrimary": calendar.is_primary,
         "syncEnabled": calendar.sync_enabled,
+        "webhookExpiresAt": _iso(calendar.webhook_expires_at),
+        "webhookActive": bool(
+            calendar.webhook_subscription_id and calendar.webhook_expires_at
+        ),
         "createdAt": _iso(calendar.created_at),
         "updatedAt": _iso(calendar.updated_at),
     }

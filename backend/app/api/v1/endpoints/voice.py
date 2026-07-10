@@ -25,8 +25,11 @@ router = APIRouter(prefix="/voice", tags=["voice"])
 async def voice_status():
     return {
         "whisper": settings.openai_configured(),
+        "streaming": settings.openai_configured(),
+        "streamPath": "/api/v1/voice/stream",
         "elevenLabs": settings.elevenlabs_configured(),
         "browserFallback": True,
+        "vadHint": "Client should gate frames with Web Audio energy threshold before send",
     }
 
 

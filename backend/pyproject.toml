@@ -19,6 +19,7 @@ dependencies = [
   "python-multipart>=0.0.20",
   "anthropic>=0.49.0",
   "openai>=1.65.0",
+  "websockets>=14.0",
   "google-auth>=2.38.0",
   "google-auth-oauthlib>=1.2.0",
   "google-api-python-client>=2.160.0",
@@ -26,13 +27,16 @@ dependencies = [
   "cryptography>=44.0.0",
   "python-dateutil>=2.9.0",
   "tzdata>=2025.1",
+  "bcrypt>=4.2.0",
 ]
 
 [project.optional-dependencies]
 dev = [
   "pytest>=8.3.0",
   "pytest-asyncio>=0.25.0",
+  "pytest-cov>=6.0.0",
   "httpx>=0.28.0",
+  "fakeredis>=2.26.0",
 ]
 
 [build-system]
@@ -44,7 +48,30 @@ packages = ["app"]
 
 [tool.pytest.ini_options]
 asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
 testpaths = ["tests"]
+addopts = "--cov=app --cov-report=term-missing:skip-covered --cov-fail-under=95"
+filterwarnings = [
+  "ignore::DeprecationWarning",
+]
+
+[tool.coverage.run]
+source = ["app"]
+branch = true
+omit = [
+  "app/workers/*",
+  "alembic/*",
+]
+
+[tool.coverage.report]
+fail_under = 95
+show_missing = true
+skip_covered = true
+exclude_lines = [
+  "pragma: no cover",
+  "if TYPE_CHECKING:",
+  "raise NotImplementedError",
+]
 
 [tool.uv]
 package = true

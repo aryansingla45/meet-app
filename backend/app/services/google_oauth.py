@@ -4,12 +4,14 @@ from google_auth_oauthlib.flow import Flow
 
 from app.core.config import settings
 from app.core.errors import AppError
+from app.services.oauth_state import create_oauth_state
 
 GOOGLE_SCOPES = [
     "openid",
     "https://www.googleapis.com/auth/userinfo.email",
     "https://www.googleapis.com/auth/userinfo.profile",
     "https://www.googleapis.com/auth/calendar",
+    "https://www.googleapis.com/auth/gmail.send",
 ]
 
 
@@ -28,26 +30,42 @@ def _client_config() -> dict[str, Any]:
 
 
 def _flow() -> Flow:
-    flow = Flow.from_client_config(
+    return Flow.from_client_config(
         _client_config(),
         scopes=GOOGLE_SCOPES,
         redirect_uri=settings.google_redirect_uri,
     )
-    return flow
 
 
-def get_google_auth_url(state: str | None = None) -> str:
-    authorization_url, _state = _flow().authorization_url(
-        access_type="offline",
-        include_granted_scopes="true",
-        prompt="consent",
-        state=state,
-    )
+async def get_google_auth_url(
+    intent: str = "login",
+    user_id: str | None = None,
+) -> str:
+    oauth = await create_oauth_state(provider="google", intent=intent, user_id=user_id)
+    flow = _flow()
+    flow.code_verifier = oauth["code_verifier"]
+    kwargs: dict[str, Any] = {
+        "access_type": "offline",
+        "include_granted_scopes": "true",
+        "prompt": "consent",
+        "state": oauth["state"],
+    }
+    # PKCE when supported by installed google-auth-oauthlib
+    try:
+        authorization_url, _state = flow.authorization_url(
+            **kwargs,
+            code_challenge=oauth["code_challenge"],
+            code_challenge_method="S256",
+        )
+    except TypeError:
+        authorization_url, _state = flow.authorization_url(**kwargs)
     return authorization_url
 
 
-def exchange_google_code(code: str) -> dict[str, Any]:
+def exchange_google_code(code: str, code_verifier: str | None = None) -> dict[str, Any]:
     flow = _flow()
+    if code_verifier:
+        flow.code_verifier = code_verifier
     flow.fetch_token(code=code)
     credentials = flow.credentials
     return {

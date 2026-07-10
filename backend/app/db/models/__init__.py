@@ -60,6 +60,7 @@ class User(Base):
         UUID(as_uuid=True), primary_key=True, default=uuid.uuid4
     )
     email: Mapped[str] = mapped_column(String, unique=True, nullable=False)
+    password_hash: Mapped[Optional[str]] = mapped_column(String, nullable=True)
     name: Mapped[Optional[str]] = mapped_column(String, nullable=True)
     timezone: Mapped[str] = mapped_column(String, default="UTC")
     language: Mapped[str] = mapped_column(String, default="en")
@@ -73,6 +74,13 @@ class User(Base):
     org_id: Mapped[Optional[uuid.UUID]] = mapped_column(UUID(as_uuid=True), nullable=True)
     google_id: Mapped[Optional[str]] = mapped_column(String, unique=True, nullable=True)
     avatar_url: Mapped[Optional[str]] = mapped_column(String, nullable=True)
+    email_verified_at: Mapped[Optional[datetime]] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    email_verification_token: Mapped[Optional[str]] = mapped_column(String, nullable=True)
+    email_verification_expires_at: Mapped[Optional[datetime]] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )
@@ -92,6 +100,7 @@ class User(Base):
     notifications: Mapped[list["Notification"]] = relationship(back_populates="user")
     meeting_notes: Mapped[list["MeetingNote"]] = relationship(back_populates="user")
     knowledge_chunks: Mapped[list["KnowledgeChunk"]] = relationship(back_populates="user")
+    bot_sessions: Mapped[list["BotSession"]] = relationship(back_populates="user")
 
 
 class Calendar(Base):
@@ -123,6 +132,12 @@ class Calendar(Base):
     is_primary: Mapped[bool] = mapped_column(Boolean, default=False)
     sync_enabled: Mapped[bool] = mapped_column(Boolean, default=True)
     name: Mapped[Optional[str]] = mapped_column(String, nullable=True)
+    webhook_subscription_id: Mapped[Optional[str]] = mapped_column(String, nullable=True)
+    webhook_resource_id: Mapped[Optional[str]] = mapped_column(String, nullable=True)
+    webhook_expires_at: Mapped[Optional[datetime]] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    webhook_client_state: Mapped[Optional[str]] = mapped_column(String, nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )
@@ -182,6 +197,7 @@ class Event(Base):
     calendar: Mapped["Calendar"] = relationship(back_populates="events")
     attendees: Mapped[list["EventAttendee"]] = relationship(back_populates="event")
     meeting_notes: Mapped[list["MeetingNote"]] = relationship(back_populates="event")
+    bot_sessions: Mapped[list["BotSession"]] = relationship(back_populates="event")
 
 
 class EventAttendee(Base):
@@ -441,3 +457,188 @@ class KnowledgeChunk(Base):
 
     user: Mapped["User"] = relationship(back_populates="knowledge_chunks")
     meeting_note: Mapped[Optional["MeetingNote"]] = relationship(back_populates="chunks")
+
+
+class MeetingPlatform(str, enum.Enum):
+    google_meet = "google_meet"
+    zoom = "zoom"
+    teams = "teams"
+    unknown = "unknown"
+    simulated = "simulated"
+
+
+class BotSessionStatus(str, enum.Enum):
+    queued = "queued"
+    joining = "joining"
+    waiting_admission = "waiting_admission"
+    connected = "connected"
+    recording = "recording"
+    transcribing = "transcribing"
+    summarizing = "summarizing"
+    completed = "completed"
+    failed = "failed"
+    cancelled = "cancelled"
+    # Legacy values (still readable from older rows)
+    in_meeting = "in_meeting"
+    processing = "processing"
+    done = "done"
+
+
+class BotFleetNode(Base):
+    __tablename__ = "bot_fleet_nodes"
+
+    id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), primary_key=True, default=uuid.uuid4
+    )
+    name: Mapped[str] = mapped_column(String, nullable=False)
+    platform: Mapped[MeetingPlatform] = mapped_column(
+        Enum(MeetingPlatform, name="MeetingPlatform", create_constraint=False),
+        default=MeetingPlatform.simulated,
+    )
+    capacity: Mapped[int] = mapped_column(Integer, default=1)
+    active_sessions: Mapped[int] = mapped_column(Integer, default=0)
+    is_online: Mapped[bool] = mapped_column(Boolean, default=True)
+    metadata_json: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        default=utc_now,
+        onupdate=utc_now,
+        server_default=func.now(),
+        nullable=False,
+    )
+
+    sessions: Mapped[list["BotSession"]] = relationship(back_populates="fleet_node")
+
+
+class BotSession(Base):
+    __tablename__ = "bot_sessions"
+    __table_args__ = (
+        Index("bot_sessions_user_created_idx", "user_id", "created_at"),
+        Index("bot_sessions_status_idx", "status"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), primary_key=True, default=uuid.uuid4
+    )
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE")
+    )
+    event_id: Mapped[Optional[uuid.UUID]] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("events.id", ondelete="SET NULL"), nullable=True
+    )
+    fleet_node_id: Mapped[Optional[uuid.UUID]] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("bot_fleet_nodes.id", ondelete="SET NULL"),
+        nullable=True,
+    )
+    platform: Mapped[MeetingPlatform] = mapped_column(
+        Enum(MeetingPlatform, name="MeetingPlatform", create_constraint=False),
+        default=MeetingPlatform.simulated,
+    )
+    meeting_url: Mapped[str] = mapped_column(Text, nullable=False)
+    status: Mapped[BotSessionStatus] = mapped_column(
+        Enum(BotSessionStatus, name="BotSessionStatus", create_constraint=False),
+        default=BotSessionStatus.queued,
+    )
+    error_message: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    joined_at: Mapped[Optional[datetime]] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    left_at: Mapped[Optional[datetime]] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    meeting_note_id: Mapped[Optional[uuid.UUID]] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("meeting_notes.id", ondelete="SET NULL"),
+        nullable=True,
+    )
+    metadata_json: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        default=utc_now,
+        onupdate=utc_now,
+        server_default=func.now(),
+        nullable=False,
+    )
+
+    user: Mapped["User"] = relationship(back_populates="bot_sessions")
+    event: Mapped[Optional["Event"]] = relationship(back_populates="bot_sessions")
+    fleet_node: Mapped[Optional["BotFleetNode"]] = relationship(back_populates="sessions")
+    recording: Mapped[Optional["BotRecording"]] = relationship(
+        back_populates="session", uselist=False
+    )
+    transcript: Mapped[Optional["BotTranscript"]] = relationship(
+        back_populates="session", uselist=False
+    )
+
+
+class BotRecording(Base):
+    __tablename__ = "bot_recordings"
+
+    id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), primary_key=True, default=uuid.uuid4
+    )
+    session_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("bot_sessions.id", ondelete="CASCADE"),
+        unique=True,
+    )
+    storage_uri: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    mime_type: Mapped[str] = mapped_column(String, default="audio/wav")
+    duration_seconds: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    bytes_size: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+
+    session: Mapped["BotSession"] = relationship(back_populates="recording")
+
+
+class BotTranscript(Base):
+    __tablename__ = "bot_transcripts"
+
+    id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), primary_key=True, default=uuid.uuid4
+    )
+    session_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("bot_sessions.id", ondelete="CASCADE"),
+        unique=True,
+    )
+    full_text: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    language: Mapped[str] = mapped_column(String, default="en")
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+
+    session: Mapped["BotSession"] = relationship(back_populates="transcript")
+    segments: Mapped[list["BotTranscriptSegment"]] = relationship(
+        back_populates="transcript"
+    )
+
+
+class BotTranscriptSegment(Base):
+    __tablename__ = "bot_transcript_segments"
+    __table_args__ = (Index("bot_transcript_segments_transcript_idx", "transcript_id"),)
+
+    id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), primary_key=True, default=uuid.uuid4
+    )
+    transcript_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("bot_transcripts.id", ondelete="CASCADE")
+    )
+    speaker: Mapped[str] = mapped_column(String, default="Speaker")
+    text: Mapped[str] = mapped_column(Text, nullable=False)
+    start_ms: Mapped[int] = mapped_column(Integer, default=0)
+    end_ms: Mapped[int] = mapped_column(Integer, default=0)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+
+    transcript: Mapped["BotTranscript"] = relationship(back_populates="segments")

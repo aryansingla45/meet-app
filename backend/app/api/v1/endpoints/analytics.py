@@ -6,6 +6,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.deps import get_current_user
+from app.core.errors import AppError
 from app.db.models import AuditLog, Calendar, Event, MeetingRequest, User
 from app.db.session import get_db
 from app.services.serializers import serialize_meeting_request
@@ -136,3 +137,42 @@ async def audit(
             for a in logs
         ]
     }
+
+
+@router.get("/digest")
+async def weekly_digest_preview(
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Preview the weekly email digest body (also used by the digest worker)."""
+    data = await weekly(week=None, user=user, db=db)
+    cur = data["current"]
+    text = (
+        f"Weekly digest for {user.name or user.email}\n\n"
+        f"Meeting hours: {cur['meetingHours']}\n"
+        f"Focus hours: {cur['focusHours']}\n"
+        f"Events: {cur['eventCount']}\n\n"
+        f"{data['recommendation']}\n"
+    )
+    return {"subject": "Your Meet weekly digest", "text": text, "stats": data}
+
+
+@router.post("/digest/send")
+async def send_weekly_digest(
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    prefs = (user.preferences_json or {}).get("notifications") or {}
+    if prefs.get("email") is False:
+        raise AppError(400, "email_disabled", "Enable email notifications in preferences")
+    preview = await weekly_digest_preview(user=user, db=db)
+    from app.services.email_service import send_email
+
+    result = await send_email(
+        db,
+        user=user,
+        to=[user.email],
+        subject=preview["subject"],
+        text_body=preview["text"],
+    )
+    return {"email": result, "preview": preview}

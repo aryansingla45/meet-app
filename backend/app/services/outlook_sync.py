@@ -139,10 +139,29 @@ async def sync_outlook_calendar(db: AsyncSession, calendar_id: Any) -> dict[str,
         event.location = (item.get("location") or {}).get("displayName")
         event.attendees_json = _attendees(item.get("attendees"))
         event.organizer = ((item.get("organizer") or {}).get("emailAddress") or {}).get("address")
+        # Graph recurrence → simplified RRULE when present
+        recurrence = item.get("recurrence") or {}
+        pattern = recurrence.get("pattern") or {}
+        if pattern.get("type"):
+            freq_map = {
+                "daily": "DAILY",
+                "weekly": "WEEKLY",
+                "absoluteMonthly": "MONTHLY",
+                "relativeMonthly": "MONTHLY",
+                "absoluteYearly": "YEARLY",
+                "relativeYearly": "YEARLY",
+            }
+            freq = freq_map.get(pattern.get("type"))
+            if freq:
+                interval = int(pattern.get("interval") or 1)
+                event.rrule = f"RRULE:FREQ={freq};INTERVAL={interval}"
         event.last_synced_at = datetime.now(timezone.utc)
         counts["upserted"] += 1
 
     calendar.sync_state = delta_link or calendar.sync_state
     calendar.last_synced_at = datetime.now(timezone.utc)
     await db.commit()
+    from app.services.calendar_webhooks import ensure_calendar_webhook
+
+    await ensure_calendar_webhook(db, calendar)
     return counts

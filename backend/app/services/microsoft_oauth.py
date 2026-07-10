@@ -4,6 +4,7 @@ import msal
 
 from app.core.config import settings
 from app.core.errors import AppError
+from app.services.oauth_state import create_oauth_state
 
 MICROSOFT_SCOPES = [
     "User.Read",
@@ -26,10 +27,14 @@ def _client() -> msal.ConfidentialClientApplication:
     )
 
 
-def get_microsoft_auth_url(state: str | None = None) -> str:
+async def get_microsoft_auth_url(
+    intent: str = "login",
+    user_id: str | None = None,
+) -> str:
+    oauth = await create_oauth_state(provider="microsoft", intent=intent, user_id=user_id)
     return _client().get_authorization_request_url(
         scopes=MICROSOFT_SCOPES,
-        state=state,
+        state=oauth["state"],
         redirect_uri=settings.microsoft_redirect_uri,
         prompt="select_account",
     )

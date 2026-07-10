@@ -18,6 +18,7 @@ export type AuthUser = {
   workHoursStart: string;
   workHoursEnd: string;
   avatarUrl?: string | null;
+  emailVerified?: boolean;
 };
 
 type MeResponse = {
@@ -36,11 +37,20 @@ type MeResponse = {
 type AuthStatus = {
   googleConfigured: boolean;
   microsoftConfigured: boolean;
+  emailPasswordEnabled?: boolean;
+  emailVerificationRequired?: boolean;
   anthropicConfigured: boolean;
   openaiConfigured?: boolean;
   elevenLabsConfigured?: boolean;
   slackConfigured?: boolean;
   devLoginEnabled: boolean;
+};
+
+type EmailAuthInput = {
+  email: string;
+  password: string;
+  name?: string;
+  timezone?: string;
 };
 
 type AuthContextValue = {
@@ -52,6 +62,8 @@ type AuthContextValue = {
   refresh: () => Promise<void>;
   logout: () => Promise<void>;
   devLogin: () => Promise<void>;
+  loginWithEmail: (input: EmailAuthInput) => Promise<void>;
+  registerWithEmail: (input: EmailAuthInput) => Promise<{ needsVerification?: boolean; email?: string }>;
 };
 
 const AuthContext = createContext<AuthContextValue | null>(null);
@@ -91,6 +103,44 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     await queryClient.invalidateQueries({ queryKey: ["me"] });
   }, [queryClient]);
 
+  const loginWithEmail = useCallback(
+    async (input: EmailAuthInput) => {
+      await api("/auth/login", {
+        method: "POST",
+        body: {
+          email: input.email,
+          password: input.password,
+        },
+      });
+      await queryClient.invalidateQueries({ queryKey: ["me"] });
+    },
+    [queryClient],
+  );
+
+  const registerWithEmail = useCallback(
+    async (input: EmailAuthInput) => {
+      const data = await api<{
+        needsVerification?: boolean;
+        email?: string;
+        user?: AuthUser;
+      }>("/auth/register", {
+        method: "POST",
+        body: {
+          email: input.email,
+          password: input.password,
+          name: input.name,
+          timezone: input.timezone ?? Intl.DateTimeFormat().resolvedOptions().timeZone,
+        },
+      });
+      if (data.needsVerification) {
+        return { needsVerification: true, email: data.email ?? input.email };
+      }
+      await queryClient.invalidateQueries({ queryKey: ["me"] });
+      return {};
+    },
+    [queryClient],
+  );
+
   const value = useMemo<AuthContextValue>(
     () => ({
       user: meQuery.data?.user ?? null,
@@ -101,6 +151,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       refresh,
       logout,
       devLogin,
+      loginWithEmail,
+      registerWithEmail,
     }),
     [
       meQuery.data,
@@ -111,6 +163,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       refresh,
       logout,
       devLogin,
+      loginWithEmail,
+      registerWithEmail,
     ],
   );
 

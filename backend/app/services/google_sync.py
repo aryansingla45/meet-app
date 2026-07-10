@@ -161,4 +161,7 @@ async def sync_google_calendar(db: AsyncSession, calendar_id: Any) -> dict[str, 
     calendar.sync_state = next_sync_token or calendar.sync_state
     calendar.last_synced_at = datetime.now(timezone.utc)
     await db.commit()
+    from app.services.calendar_webhooks import ensure_calendar_webhook
+
+    await ensure_calendar_webhook(db, calendar)
     return counts

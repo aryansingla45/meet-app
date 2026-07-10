@@ -98,15 +98,17 @@ class ConfirmBody(BaseModel):
 
 class NoteCreate(BaseModel):
     title: str
-    content: str
+    content: Optional[str] = None
     eventId: Optional[UUID] = None
     transcript: Optional[str] = None
     source: str = "manual"
+    generate: bool = True
 
 
 class AskBody(BaseModel):
     question: str
     limit: int = 5
+    meetingNoteId: Optional[UUID] = None
 
 
 class SpeakBody(BaseModel):
@@ -118,6 +120,7 @@ class UserPatch(BaseModel):
     timezone: Optional[str] = None
     workHoursStart: Optional[str] = None
     workHoursEnd: Optional[str] = None
+    preferences: Optional[dict[str, Any]] = None
 
 
 class PreferencesPatch(BaseModel):
@@ -126,3 +129,8 @@ class PreferencesPatch(BaseModel):
     preferredMeetingDuration: Optional[int] = None
     noMeetingAfterTime: Optional[str] = None
     focusBlocksEnabled: Optional[bool] = None
+    travelBufferMinutes: Optional[int] = None
+    doNotDisturbHours: Optional[list[Any]] = None
+    lunchTimeStart: Optional[str] = None
+    lunchTimeEnd: Optional[str] = None
+    preferredMeetingDays: Optional[list[Any]] = None
